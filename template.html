@@ -135,31 +135,6 @@ h1 small { display: block; font: 500 .78rem/1.4 var(--body); color: var(--muted)
 .weekgrid td.is-today { background: var(--accent-soft); }
 .weekgrid td.off { color: var(--closed); text-align: center; vertical-align: middle; }
 
-/* 방명록: 입력 카드 + 최근 글 목록. 글은 별도 서버(GUEST_API)에서 런타임에 가져온다. */
-.guest { display: grid; gap: 14px; }
-.gform { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px 12px; display: grid; gap: 8px; }
-.gform textarea {
-  width: 100%; min-height: 76px; resize: vertical; border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 12px; font: 15px/1.5 var(--body); color: var(--ink); background: var(--bg);
-}
-.gform textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.gform .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }   /* 봇용 숨은 칸 */
-.gform-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
-.gform-foot .count { font: 500 .8rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-.gform-foot .hint { color: var(--muted); font-size: .8rem; }
-.gform-foot .send {
-  margin-left: auto; border: 1px solid var(--accent); background: var(--accent); color: var(--surface);
-  border-radius: 999px; padding: 6px 18px; font: 600 .88rem var(--body); cursor: pointer;
-}
-.gform-foot .send:disabled { opacity: .45; cursor: default; }
-.gmsg { font-size: .85rem; color: var(--accent); min-height: 1.3em; }
-.gmsg:empty { display: none; }
-.glist { display: grid; gap: 8px; }
-.gitem { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 9px; display: grid; gap: 4px; }
-.gitem p { margin: 0; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
-.gitem .time { font-size: .78rem; }
-.gitem.is-new { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-
 /* 바닥 */
 footer { display: grid; gap: 10px; color: var(--muted); font-size: .82rem; }
 .takeout { background: var(--accent-soft); color: var(--ink); border-radius: 10px; padding: 10px 14px; font-size: .88rem; }
@@ -184,7 +159,6 @@ footer a { color: var(--accent); }
   <nav class="tabs" role="tablist" aria-label="식당">
     <button class="tab" role="tab" data-tab="pvv" aria-selected="true">판교세븐</button>
     <button class="tab" role="tab" data-tab="kakao" aria-selected="false">그린쿡 · 런치스토리</button>
-    <button class="tab" role="tab" data-tab="guest" aria-selected="false">방명록</button>
   </nav>
   <header>
     <h1><small>판교세븐벤처밸리 1단지</small><span id="title">구내식당 식단</span></h1>
@@ -200,19 +174,6 @@ footer a { color: var(--accent); }
   <nav class="days" id="days" role="tablist" aria-label="요일"></nav>
   <main id="view"></main>
   <section id="kakaoView" class="kakao" aria-label="그린쿡 · 런치스토리 오늘 메뉴" hidden></section>
-  <section id="guestView" class="guest" aria-label="방명록" hidden>
-    <form class="gform" id="guestForm" autocomplete="off" novalidate>
-      <textarea id="guestBody" rows="3" maxlength="200" aria-label="한마디" placeholder="한마디 or 건의사항"></textarea>
-      <input class="hp" type="text" name="website" tabindex="-1" aria-hidden="true">
-      <div class="gform-foot">
-        <span class="count" id="guestCount">0 / 200</span>
-        <span class="hint">익명 · Enter 남기기 · Shift+Enter 줄바꿈</span>
-        <button type="submit" class="send" id="guestSend">남기기</button>
-      </div>
-      <div class="gmsg" id="guestMsg" role="status" aria-live="polite"></div>
-    </form>
-    <div class="glist" id="guestList"></div>
-  </section>
 
   <footer>
     <div id="extras"></div>
@@ -261,14 +222,7 @@ function pickStart() {
   return { w, d };
 }
 
-// 방명록 서버(hotdog/guestbook.js)의 공개 주소. 예: "https://머신명.테일넷.ts.net/guestbook"
-// 비어 있으면 방명록 탭에 안내 카드만 보인다. 식단 빌드와 무관하므로 Actions 설정은 필요 없다.
-const GUEST_API = "https://qufaudwpak.tail35f178.ts.net/guestbook";
-const GUEST_LIMIT = 30;
-const GUEST_MAX = 200;
-const GUEST_COOLDOWN = 30 * 1000;
-
-const TABS = ["pvv", "kakao", "guest"];
+const TABS = ["pvv", "kakao"];
 const state = {
   ...pickStart(),
   view: store.get("pvv.view") === "week" ? "week" : "day",
@@ -412,24 +366,22 @@ function renderKakaoMeta() {
   $("#meta").innerHTML = `${checkedAt()}${links}`;
 }
 
-// 방명록: 탭을 열 때 서버에서 최근 글을 받아 오고, 글을 남기면 목록 맨 위에 바로 끼워 넣는다.
+/* ── 방명록 서버 통신 로직 (2026-11-20 탭 내림, 보존용 주석) ──────────────────────────────
+   서버: hotdog/guestbook.js (pm2, Tailscale Funnel 공개). 이용자가 없어 탭을 내렸다.
+   탭·입력 카드·목록 UI·CSS·이벤트 바인딩 전체는 커밋 a0a6673 참고.
+   되살릴 때: 그 커밋에서 탭 버튼(data-tab="guest")·#guestView 섹션·.guest CSS를 복원하고,
+   TABS에 "guest" 추가, render()에 guest 분기(제목 "방명록", #guestView 표시, renderGuest 호출) 추가.
+
+   API (hotdog/guestbook.md 참고):
+     GET  GUEST_API?limit=30   → [{id, body, created_at(UTC ISO)}] 최신순
+     POST GUEST_API {body, website}  → 201 {id, created_at} / 400·429 {error}
+          website는 봇용 허니팟 칸(사람은 비워 둠). 서버 제한: 200자, 5줄, IP당 30초·시간당 10건.
+
+const GUEST_API = "https://qufaudwpak.tail35f178.ts.net/guestbook";
+const GUEST_LIMIT = 30;
+const GUEST_MAX = 200;
+const GUEST_COOLDOWN = 30 * 1000;              // 페이지 쪽 재전송 간격. localStorage "pvv.guest.last"에 마지막 전송 시각
 const guest = { entries: null, loadedAt: 0, loading: false, error: false };
-const closedCard = (title, sub) => `<div class="closed-card"><strong>${esc(title)}</strong>${sub ? `<span>${esc(sub)}</span>` : ""}</div>`;
-const guestTime = (isoUtc) => { const d = new Date(isoUtc); return isNaN(d) ? "" : `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-
-function renderGuestList() {
-  const el = $("#guestList");
-  if (!GUEST_API) { el.innerHTML = closedCard("방명록 준비 중이에요", "서버 주소가 아직 설정되지 않았어요."); return; }
-  if (guest.error && !guest.entries) { el.innerHTML = closedCard("방명록 서버에 연결하지 못했어요", "잠시 후 다시 열어 주세요. 식단은 그대로 볼 수 있어요."); return; }
-  if (!guest.entries) { el.innerHTML = `<div class="closed-card"><span>불러오는 중…</span></div>`; return; }
-  if (!guest.entries.length) { el.innerHTML = closedCard("아직 글이 없어요", "첫 한마디를 남겨 보세요."); return; }
-  el.innerHTML = guest.entries.map((e) => `<article class="gitem${e.fresh ? " is-new" : ""}">
-    <p>${esc(e.body)}</p><span class="time">${guestTime(e.created_at)}</span></article>`).join("");
-}
-
-function renderGuestMeta() {
-  $("#meta").innerHTML = `<span>익명 방명록 · 최근 ${GUEST_LIMIT}개</span><span>욕설·광고·개인정보가 담긴 글은 지워질 수 있어요</span>`;
-}
 
 async function loadGuest() {
   if (!GUEST_API || guest.loading) return;
@@ -441,60 +393,35 @@ async function loadGuest() {
     guest.entries = await r.json(); guest.loadedAt = Date.now(); guest.error = false;
   } catch { guest.error = true; }
   guest.loading = false;
-  if (state.tab === "guest") renderGuestList();
+  // 여기서 목록 렌더 (a0a6673의 renderGuestList)
 }
 
-function guestSay(text, isError) {
-  const m = $("#guestMsg");
-  m.textContent = text;
-  m.className = isError ? "stale" : "gmsg";
+async function postGuest(body, honeypot) {
+  // 호출 전: body = textarea.value.trim(), 비어 있거나 GUEST_MAX 초과면 거부,
+  //          store.get("pvv.guest.last") + GUEST_COOLDOWN 이 지나지 않았으면 "N초 뒤에" 안내.
+  const r = await fetch(GUEST_API, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body, website: honeypot }),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `보내지 못했어요 (${r.status})`);
+  store.set("pvv.guest.last", String(Date.now()));
+  guest.entries = [{ id: data.id, body, created_at: data.created_at, fresh: true }, ...(guest.entries || [])].slice(0, GUEST_LIMIT);
+  return data;
 }
-
-async function postGuest(e) {
-  e.preventDefault();
-  const ta = $("#guestBody"), body = ta.value.trim();
-  if (!body) { guestSay("내용을 적어 주세요.", true); ta.focus(); return; }
-  if (Array.from(body).length > GUEST_MAX) { guestSay(`${GUEST_MAX}자까지만 남길 수 있어요.`, true); return; }
-  const wait = Math.ceil(((+store.get("pvv.guest.last") || 0) + GUEST_COOLDOWN - Date.now()) / 1000);
-  if (wait > 0) { guestSay(`${wait}초 뒤에 다시 남길 수 있어요.`, true); return; }
-  $("#guestSend").disabled = true; guestSay("보내는 중…");
-  try {
-    const r = await fetch(GUEST_API, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ body, website: $("#guestForm .hp").value }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) { guestSay(data.error || `보내지 못했어요 (${r.status})`, true); return; }
-    store.set("pvv.guest.last", String(Date.now()));
-    guest.entries = [{ id: data.id, body, created_at: data.created_at, fresh: true }, ...(guest.entries || [])].slice(0, GUEST_LIMIT);
-    ta.value = ""; updateGuestCount(); guestSay("남겼어요. 고마워요!");
-    renderGuestList();
-  } catch { guestSay("방명록 서버에 연결하지 못했어요.", true); }
-  finally { $("#guestSend").disabled = false; }
-}
-
-function updateGuestCount() { $("#guestCount").textContent = `${Array.from($("#guestBody").value).length} / ${GUEST_MAX}`; }
-
-function renderGuest() {
-  $("#guestForm").hidden = !GUEST_API;
-  renderGuestList();
-  renderGuestMeta();
-  loadGuest();
-}
+──────────────────────────────────────────────────────────────────────────────────────────── */
 
 function render() {
-  const tab = state.tab, kakao = tab === "kakao", guest = tab === "guest";
+  const tab = state.tab, kakao = tab === "kakao";
   document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-  $("#title").textContent = guest ? "방명록" : kakao ? "그린쿡 · 런치스토리" : "구내식당 식단";
-  $(".weeknav").hidden = tab !== "pvv";
+  $("#title").textContent = kakao ? "그린쿡 · 런치스토리" : "구내식당 식단";
+  $(".weeknav").hidden = kakao;
   $("#kakaoView").hidden = !kakao;
-  $("#guestView").hidden = !guest;
-  $("#view").hidden = tab !== "pvv";
-  $("#days").hidden = tab !== "pvv";
+  $("#view").hidden = kakao;
+  $("#days").hidden = kakao;
   $("#stale").hidden = true;
-  $("#extras").hidden = tab !== "pvv";
+  $("#extras").hidden = kakao;
   $("#notesBox").hidden = true;
-  if (guest) { renderGuest(); return; }
   if (kakao) { $("#kakaoView").innerHTML = renderKakao(); renderKakaoMeta(); return; }
   if (!weeks.length) { $("#view").innerHTML = `<div class="closed-card"><strong>식단표를 불러오지 못했습니다</strong></div>`; $("#meta").innerHTML = checkedAt(); return; }
   const wk = weeks[state.w];
@@ -530,13 +457,6 @@ $("#nextWeek").onclick = () => { state.w++; state.d = 0; render(); };
 $("#viewToggle").onclick = () => { state.view = state.view === "week" ? "day" : "week"; store.set("pvv.view", state.view); render(); };
 document.querySelectorAll(".tab").forEach((b) => {
   b.onclick = () => { state.tab = b.dataset.tab; store.set("pvv.tab", state.tab); render(); };
-});
-$("#guestForm").addEventListener("submit", postGuest);
-$("#guestBody").addEventListener("input", updateGuestCount);
-// Enter = 남기기, Shift+Enter = 줄바꿈. 한글 조합 중(isComposing) Enter는 무시해 마지막 글자가 두 번 들어가지 않게 한다.
-$("#guestBody").addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
-  e.preventDefault(); $("#guestForm").requestSubmit();
 });
 document.addEventListener("keydown", (e) => {
   if (state.tab !== "pvv" || state.view !== "day" || e.target.closest("input, textarea")) return;
