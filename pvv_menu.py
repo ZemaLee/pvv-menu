@@ -16,9 +16,11 @@ import re
 import sys
 import urllib.parse
 import urllib.request
+import shutil
 from pathlib import Path
 
 import fitz  # PyMuPDF
+
 
 BASE = "http://www.pvv.co.kr/bbs/"
 LIST_URL = BASE + "index.php?page=1&code=bbs_menu01"
@@ -332,6 +334,8 @@ def build(out_dir: Path, weeks: int = 2):
     payload = {"generated": dt.datetime.now(KST).isoformat(timespec="minutes"), "weeks": result, "list": LIST_URL,
                "kakao": [fetch_kakao(ch) for ch in KAKAO]}
     out_dir.mkdir(parents=True, exist_ok=True)
+    # favicon 복사
+    shutil.copy2(HERE / "favicon.png", out_dir / "favicon.png")
     _write(out_dir / "menu.json", json.dumps(payload, ensure_ascii=False, indent=1))
     tpl = (HERE / "template.html").read_text(encoding="utf-8")
     data = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
@@ -339,6 +343,7 @@ def build(out_dir: Path, weeks: int = 2):
     _write(out_dir / "index.html",
            '<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n'
            '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+           '<link rel="icon" type="image/png" href="./favicon.png">\n'
            + page.replace("</style>", "</style>\n</head>\n<body>", 1) + "\n</body>\n</html>\n")
     return payload
 
