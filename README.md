@@ -64,3 +64,4 @@ python -m http.server 8000 --directory site
 그린쿡·런치스토리 출처는 각 식당의 카카오톡 채널(https://pf.kakao.com/_yxgQDb , https://pf.kakao.com/_Fwpwn)입니다. 비공식 API라 응답 형식이 바뀌면 `pvv_menu.py`의 `fetch_kakao`를 손봐야 할 수 있습니다.
 
 기존 PC용 `식단보기.bat`와 Windows 예약 작업은 이 배포 폴더와 별개로 계속 동작합니다.
+
